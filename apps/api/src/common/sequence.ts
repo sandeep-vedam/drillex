@@ -1,17 +1,26 @@
 import { Prisma } from '@prisma/client';
 
 /**
- * Next number in a prefixed sequence such as JC-2026-#### or DRL-###.
- *  - Takes a transaction-scoped advisory lock on the prefix, so concurrent creates queue instead of both reading the
- *    same "last" number and colliding on the unique column.
- *  - Reads the highest number numerically: sorting the text puts DRL-1000 before DRL-999, which would hand out 1000 again.
+ * Next number in a prefixed sequence such as JC-2026-#### or DRL-###. Must be called inside the transaction that
+ * inserts the row.
+ *  - Takes an exclusive lock on this prefix's row in SequenceLock (created on first use), held until the transaction
+ *    commits or rolls back, so concurrent creates for the same prefix queue instead of both reading the same "last"
+ *    number and colliding on the unique column. A row lock is used rather than MySQL's GET_LOCK, which is
+ *    session-scoped and would outlive the transaction on a pooled connection.
+ *  - Reads the highest number with a locking read, so it sees rows committed while this transaction waited for the
+ *    lock (a plain read could use an older snapshot).
+ *  - Reads the number numerically: sorting the text puts DRL-1000 before DRL-999, which would hand out 1000 again.
  * Table and column are code constants, never user input.
  */
 export async function nextSequence(tx: Prisma.TransactionClient, table: 'JobCard' | 'Asset', column: 'jobNo' | 'assetNumber', prefix: string) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${table}:${prefix}`}))::text`;
-  const rows = await tx.$queryRaw<{ n: number | null }[]>`
-    SELECT MAX(CAST(SUBSTRING(${Prisma.raw(`"${column}"`)} FROM ${prefix.length + 1}::int) AS INTEGER)) AS n
-    FROM ${Prisma.raw(`"${table}"`)}
-    WHERE ${Prisma.raw(`"${column}"`)} LIKE ${`${prefix}%`} AND SUBSTRING(${Prisma.raw(`"${column}"`)} FROM ${prefix.length + 1}::int) ~ '^[0-9]+$'`;
+  await tx.$executeRaw`INSERT INTO \`SequenceLock\` (\`key\`) VALUES (${`${table}:${prefix}`}) ON DUPLICATE KEY UPDATE \`key\` = \`key\``;
+  const col = Prisma.raw(`\`${column}\``);
+  const tbl = Prisma.raw(`\`${table}\``);
+  const start = prefix.length + 1;
+  const rows = await tx.$queryRaw<{ n: bigint | number | null }[]>`
+    SELECT MAX(CAST(SUBSTRING(${col}, ${start}) AS UNSIGNED)) AS n
+    FROM ${tbl}
+    WHERE ${col} LIKE ${`${prefix}%`} AND SUBSTRING(${col}, ${start}) REGEXP '^[0-9]+$'
+    FOR SHARE`;
   return Number(rows[0]?.n ?? 0) + 1;
 }

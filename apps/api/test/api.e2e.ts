@@ -6,7 +6,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
- * Integration tests against a real Postgres (DATABASE_URL) — run `prisma migrate deploy && db:seed` first (CI does).
+ * Integration tests against a real MySQL database (DATABASE_URL) — run `prisma migrate deploy && db:seed` first (CI does).
  * Covers the SRS rules that matter most: auth + RBAC at API level, daily-reading alerts, shift-report validations, approval workflow, sync idempotency.
  */
 let app: INestApplication; let prisma: PrismaService;
@@ -116,7 +116,7 @@ describe('offline sync (SRS §9.2)', () => {
     expect((await request(app.getHttpServer()).post('/api/v1/sync/push').set(auth(t)).send(ops)).body.results[0].status).toBe('duplicate');
     const c = await request(app.getHttpServer()).post('/api/v1/sync/push').set(auth(t)).send({ ops: [{ opId: crypto.randomUUID(), kind: 'daily_reading', payload: { ...payload, id: crypto.randomUUID() } }] });
     expect(c.body.results[0].status).toBe('conflict');
-    await prisma.syncConflict.deleteMany({ where: { entity: 'DailyReading', versions: { path: ['incoming', 'notes'], equals: '[e2e] sync' } } });
+    await prisma.syncConflict.deleteMany({ where: { entity: 'DailyReading', versions: { path: '$.incoming.notes', equals: '[e2e] sync' } } });
   });
 
   it('an attachment queued before the record it belongs to is applied, not rejected', async () => {
@@ -382,7 +382,7 @@ describe('SRS gap fixes (2026-09)', () => {
     const bare = await prisma.asset.create({ data: { assetNumber: `E2E-${Date.now()}`, name: '[e2e] no readings', category: 'OTHER', make: 'x', model: 'y', serialNumber: 's', yearOfManufacture: 2020, commissionedAt: new Date(), siteId: asset.siteId } });
     const pending = await post('/maintenance/schedules', mgr, { assetId: bare.id, serviceType: 'HR_500', description: '[e2e] 500h', intervalHours: 500 });
     expect(pending.body.nextDueHours).toBeNull();
-    await prisma.dailyReading.create({ data: { assetId: bare.id, userId: (await prisma.user.findUniqueOrThrow({ where: { employeeId: 'OPR001' } })).id, date: new Date(day(1)), hourMeter: 40, fuelStart: 1, fuelEnd: 0, fuelConsumed: 1, engineOil: 'OK', hydraulicOil: 'OK', coolant: 'OK', airFilter: 'OK', battery: 'OK', preStartChecklistDone: true, warningLights: false, unusualNoises: false, leaks: false, conditionRating: 5 } });
+    await prisma.dailyReading.create({ data: { assetId: bare.id, tyrePressures: {}, userId: (await prisma.user.findUniqueOrThrow({ where: { employeeId: 'OPR001' } })).id, date: new Date(day(1)), hourMeter: 40, fuelStart: 1, fuelEnd: 0, fuelConsumed: 1, engineOil: 'OK', hydraulicOil: 'OK', coolant: 'OK', airFilter: 'OK', battery: 'OK', preStartChecklistDone: true, warningLights: false, unusualNoises: false, leaks: false, conditionRating: 5 } });
     await post('/maintenance/jobs/reminders', mgr);
     expect(Number((await prisma.maintenanceSchedule.findUniqueOrThrow({ where: { id: pending.body.id } })).nextDueHours)).toBe(540);
 
@@ -716,7 +716,7 @@ describe('finance & plant hire (client spec §6, §11)', () => {
     expect((await request(app.getHttpServer()).post('/api/v1/finance/deployments').set(auth(psv)).send(dep(rig.id))).status).toBe(403);
     const d = await request(app.getHttpServer()).post('/api/v1/finance/deployments').set(auth(psv)).send(dep(plant.id));
     expect(d.status).toBe(201); expect(d.body.reviewStatus).toBe('PENDING_REVIEW');
-    expect(await prisma.notification.count({ where: { type: 'finance_review', user: { employeeId: 'FIN001' }, payload: { path: ['deploymentId'], equals: d.body.id } } })).toBe(1);
+    expect(await prisma.notification.count({ where: { type: 'finance_review', user: { employeeId: 'FIN001' }, payload: { path: '$.deploymentId', equals: d.body.id } } })).toBe(1);
     expect((await request(app.getHttpServer()).patch(`/api/v1/finance/deployments/${d.body.id}`).set(auth(psv)).send(dep(plant.id, { ratePerDay: 1200 }))).status).toBe(403); // pending → locked
     // A second active deployment of the same machine is refused
     expect((await request(app.getHttpServer()).post('/api/v1/finance/deployments').set(auth(fin)).send(dep(plant.id))).status).toBe(409);
@@ -734,7 +734,7 @@ describe('finance & plant hire (client spec §6, §11)', () => {
     const op = await prisma.user.findUniqueOrThrow({ where: { employeeId: 'OPR001' } });
     const date = new Date(); date.setUTCHours(0, 0, 0, 0);
     await prisma.dailyReading.deleteMany({ where: { assetId: rig.id } });
-    const reading = await prisma.dailyReading.create({ data: { assetId: rig.id, userId: op.id, date, formType: 'RIG', engineOil: 'OK', hydraulicOil: 'OK', coolant: 'OK', gearOil: 'OK', flushPump: 'OK', rodCondition: 'GOOD', bitCondition: 'GOOD', warningLights: false, unusualNoises: false, leaks: false, conditionRating: 5 } as never });
+    const reading = await prisma.dailyReading.create({ data: { assetId: rig.id, userId: op.id, date, tyrePressures: {}, formType: 'RIG', engineOil: 'OK', hydraulicOil: 'OK', coolant: 'OK', gearOil: 'OK', flushPump: 'OK', rodCondition: 'GOOD', bitCondition: 'GOOD', warningLights: false, unusualNoises: false, leaks: false, conditionRating: 5 } as never });
     const get = (t: string, path: string) => request(app.getHttpServer()).get(`/api/v1${path}`).set(auth(t));
     const assets = await get(psv, '/assets');
     expect(assets.body.some((a: { id: string }) => a.id === plant.id)).toBe(true);
@@ -820,7 +820,7 @@ describe('requests (client spec §4A tab 7)', () => {
     const auto = await request(app.getHttpServer()).post('/api/v1/requests').set(auth(op)).send({ type: 'OTHER', priority: 'LOW', details: '[e2e] no machine given' });
     expect(auto.body.asset).not.toBeNull(); // filled from the operator's assignment
 
-    expect(await prisma.notification.count({ where: { type: 'request_new', user: { employeeId: 'MGR001' }, payload: { path: ['requestId'], equals: r.body.id } } })).toBe(1);
+    expect(await prisma.notification.count({ where: { type: 'request_new', user: { employeeId: 'MGR001' }, payload: { path: '$.requestId', equals: r.body.id } } })).toBe(1);
     // The operator cannot change status; the manager can, and the operator sees the reply
     expect((await request(app.getHttpServer()).post(`/api/v1/requests/${r.body.id}/replies`).set(auth(op)).send({ status: 'RESOLVED' })).status).toBe(403);
     const rep = await request(app.getHttpServer()).post(`/api/v1/requests/${r.body.id}/replies`).set(auth(mgr)).send({ body: 'Ordered, arriving Friday', status: 'IN_PROGRESS' });

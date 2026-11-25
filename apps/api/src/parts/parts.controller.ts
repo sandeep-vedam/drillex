@@ -23,7 +23,7 @@ export async function assertSufficientStock(tx: Prisma.TransactionClient, partId
 export class PartsController {
   constructor(private prisma: PrismaService, private notify: NotificationsService) {}
   @Get() @RequirePermission('parts:read') list(@Query('q') q?: string) {
-    return this.prisma.part.findMany({ where: q ? { OR: [{ partNo: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] } : {}, orderBy: { partNo: 'asc' } });
+    return this.prisma.part.findMany({ where: q ? { OR: [{ partNo: { contains: q } }, { name: { contains: q } }] } : {}, orderBy: { partNo: 'asc' } });
   }
   @Post() @RequirePermission('parts:write')
   async create(@CurrentUser() u: AuthUser, @Body(new ZodPipe(PartSchema)) b: z.infer<typeof PartSchema>) {

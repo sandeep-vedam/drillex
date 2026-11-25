@@ -17,14 +17,14 @@ export class ShiftReportsController {
   /** Chemical master list (SRS §4.3), kept by whoever keeps the stores — the same grant as parts. */
   @Post('chemicals') @RequirePermission('parts:write')
   async createChemical(@CurrentUser() u: AuthUser, @Body(new ZodPipe(ChemicalSchema)) b: ChemicalInput) {
-    if (await this.prisma.chemical.findFirst({ where: { name: { equals: b.name, mode: 'insensitive' } } })) throw new ConflictException(`${b.name} is already on the list`);
+    if (await this.prisma.chemical.findFirst({ where: { name: { equals: b.name } } })) throw new ConflictException(`${b.name} is already on the list`);
     const c = await this.prisma.chemical.create({ data: b });
     await this.prisma.auditLog.create({ data: { actorId: u.id, deviceId: u.deviceId, entity: 'Chemical', entityId: c.id, action: 'CREATE', diff: b } });
     return c;
   }
   @Patch('chemicals/:id') @RequirePermission('parts:write')
   async updateChemical(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(ChemicalSchema.partial())) b: Partial<ChemicalInput>) {
-    if (b.name && (await this.prisma.chemical.findFirst({ where: { id: { not: id }, name: { equals: b.name, mode: 'insensitive' } } }))) throw new ConflictException(`${b.name} is already on the list`);
+    if (b.name && (await this.prisma.chemical.findFirst({ where: { id: { not: id }, name: { equals: b.name } } }))) throw new ConflictException(`${b.name} is already on the list`);
     const c = await this.prisma.chemical.update({ where: { id }, data: b });
     await this.prisma.auditLog.create({ data: { actorId: u.id, deviceId: u.deviceId, entity: 'Chemical', entityId: id, action: 'UPDATE', diff: b } });
     return c;

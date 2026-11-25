@@ -1,3 +1,4 @@
+import { technicianIds } from '../common/technician-ids';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { can, type Permission } from '@drillex/shared';
@@ -44,7 +45,7 @@ export class AttachmentsService {
     } else if (ownerType === 'JobCard') {
       const row = await this.prisma.jobCard.findUnique({ where: { id: ownerId }, include: { asset: { select: { siteId: true } } } });
       if (!row) throw new NotFoundException('JobCard not found');
-      siteId = row.asset.siteId; isSelf = row.technicianIds.includes(u.id);
+      siteId = row.asset.siteId; isSelf = technicianIds(row.technicianIds).includes(u.id);
     } else if (ownerType === 'Asset') {
       const row = await this.prisma.asset.findUnique({ where: { id: ownerId }, select: { siteId: true, operators: { where: { userId: u.id, validTo: null }, select: { userId: true } } } });
       if (!row) throw new NotFoundException('Asset not found');

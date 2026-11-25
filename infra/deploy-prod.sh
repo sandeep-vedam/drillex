@@ -14,7 +14,9 @@ mkdir -p "$BACKUP"
 echo "==> Deploying $REV (backup: $BACKUP)"
 
 echo "==> Backing up database and current builds"
-docker exec infra-postgres-1 pg_dump -U drillex drillex | gzip > "$BACKUP/db.sql.gz"
+# --single-transaction: a consistent InnoDB snapshot without locking the tables the running API is using. Runs as root
+# because recent mysqldump needs RELOAD/FLUSH_TABLES for that, which the app user rightly does not have.
+docker exec infra-mysql-1 sh -c 'exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --set-gtid-purged=OFF drillex' | gzip > "$BACKUP/db.sql.gz"
 tar -czf "$BACKUP/builds.tgz" --exclude=apps/web/.next/cache apps/api/dist apps/web/.next
 
 rollback() {

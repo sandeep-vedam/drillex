@@ -27,8 +27,10 @@ export class DailyReadingsService {
   private formData(input: DailyReadingInput) {
     const { id: _i, date: _d, signatureAttachmentId: _s, operatorId: _o, supervisorReason: _r, ...rest } = input;
     if (rest.formType === 'LEGACY') return { ...rest, fuelConsumed: fuelConsumed(rest.fuelStart, rest.fuelEnd), tyrePressures: rest.tyrePressures as never };
-    if (rest.formType === 'PLANT') return { ...rest, usage: machineUsage(rest.startReading, rest.endReading), hourMeter: rest.endReading };
-    return rest;
+    // tyrePressures is a required JSON column without a default (MySQL cannot default JSON), so forms without tyre
+    // readings write an empty object explicitly.
+    if (rest.formType === 'PLANT') return { ...rest, usage: machineUsage(rest.startReading, rest.endReading), hourMeter: rest.endReading, tyrePressures: {} };
+    return { ...rest, tyrePressures: {} };
   }
 
   /** Assigned machines / own site / everything — and never drilling rigs for a plant hire supervisor. */

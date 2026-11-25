@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -197,7 +197,7 @@ model User {
   /// A temporary PIN / password issued by an admin stops working after this (client spec §10.2: 24 h).
   tempCredentialExpiresAt DateTime?
   failedLogins            Int             @default(0)
-  statusReason            String?
+  statusReason            String?         @db.Text
   statusChangedAt         DateTime?
   phone                   String?
   site                    Site?           @relation(fields: [siteId], references: [id])
@@ -223,7 +223,7 @@ model Device {
   userId    String
   deviceId  String
   platform  String?
-  pushToken String?
+  pushToken String?  @db.Text
   approved  Boolean  @default(true)
   lastSeen  DateTime @default(now())
 
@@ -267,7 +267,7 @@ model Asset {
   site                 Site                  @relation(fields: [siteId], references: [id])
   siteId               String
   status               AssetStatus           @default(ACTIVE)
-  notes                String?
+  notes                String?               @db.Text
   operators            AssetOperator[]
   shiftReports         ShiftReport[]
   dailyReadings        DailyReading[]
@@ -311,7 +311,7 @@ model ShiftReport {
   userId           String
   enteredBy        User?                 @relation("ShiftReportEnteredBy", fields: [enteredById], references: [id])
   enteredById      String?
-  supervisorReason String?
+  supervisorReason String?               @db.Text
   site             Site                  @relation(fields: [siteId], references: [id])
   siteId           String
   date             DateTime              @db.Date
@@ -321,7 +321,7 @@ model ShiftReport {
   engineHours      Decimal?              @db.Decimal(8, 1) // server-computed: end − start
   bitNumber        String?
   bitSize          String?
-  remarks          String?
+  remarks          String?               @db.Text
   holeRef          String
   startDepth       Decimal               @db.Decimal(10, 2)
   endDepth         Decimal               @db.Decimal(10, 2)
@@ -331,7 +331,7 @@ model ShiftReport {
   rockType         String
   penetrationRate  Decimal               @db.Decimal(8, 2) // server-computed from metres ÷ engine hours when the meters are given
   downtimeHours    Decimal               @default(0) @db.Decimal(6, 2)
-  downtimeReason   String?
+  downtimeReason   String?               @db.Text
   status           SubmissionStatus      @default(SUBMITTED)
   signatureId      String?
   submittedAt      DateTime              @default(now())
@@ -357,7 +357,7 @@ model ShiftReportChemical {
   name          String?
   quantity      Decimal      @db.Decimal(10, 2)
   unit          ChemicalUnit
-  purpose       String?
+  purpose       String?      @db.Text
   stockOnHand   Decimal?     @db.Decimal(10, 2)
 }
 
@@ -369,7 +369,7 @@ model DailyReading {
   userId                String
   enteredBy             User?               @relation("DailyReadingEnteredBy", fields: [enteredById], references: [id])
   enteredById           String?
-  supervisorReason      String?
+  supervisorReason      String?             @db.Text
   formType              DailyFormType       @default(LEGACY)
   date                  DateTime            @db.Date
   /// Machine hours at the reading. A plant reading stores its end reading here so maintenance due-hours keep working.
@@ -381,7 +381,7 @@ model DailyReading {
   hydraulicOil          FluidLevel?
   coolant               FluidLevel?
   airFilter             AirFilterCondition?
-  tyrePressures         Json                @default("{}")
+  tyrePressures         Json /// MySQL cannot default a JSON column: always written explicitly
   battery               BatteryCondition?
   // Rig condition check (RIG) and plant machine readings (PLANT) — answers validated by @drillex/shared
   gearOil               FluidLevel?
@@ -399,17 +399,17 @@ model DailyReading {
   endReading            Decimal?            @db.Decimal(10, 1)
   usage                 Decimal?            @db.Decimal(10, 1) // server-computed: end − start (hours or km)
   fuelAdded             Decimal?            @db.Decimal(8, 2)
-  faults                String?
+  faults                String?             @db.Text
   warningLights         Boolean
-  warningLightsNote     String?
+  warningLightsNote     String?             @db.Text
   unusualNoises         Boolean
-  unusualNoisesNote     String?
+  unusualNoisesNote     String?             @db.Text
   leaks                 Boolean
-  leaksNote             String?
+  leaksNote             String?             @db.Text
   preStartChecklistDone Boolean?
 
   conditionRating Int
-  notes           String?
+  notes           String?   @db.Text
   signatureId     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -423,7 +423,7 @@ model MaintenanceSchedule {
   asset            Asset                     @relation(fields: [assetId], references: [id])
   assetId          String
   serviceType      ServiceType
-  description      String
+  description      String                    @db.Text
   intervalHours    Int?
   intervalDays     Int?
   lastServiceAt    DateTime?
@@ -433,8 +433,8 @@ model MaintenanceSchedule {
   reminderLeadDays Int                       @default(3)
   status           ScheduleStatus            @default(UPCOMING)
   estDowntimeHours Decimal?                  @db.Decimal(6, 2)
-  notes            String?
-  technicianIds    String[]
+  notes            String?                   @db.Text
+  technicianIds    Json /// string[] of User.id (MySQL has no list columns)
   parts            MaintenanceSchedulePart[]
   createdAt        DateTime                  @default(now())
   updatedAt        DateTime                  @updatedAt
@@ -457,16 +457,16 @@ model JobCard {
   assetId         String
   date            DateTime      @db.Date
   jobType         JobType
-  reportedFault   String?
-  workPerformed   String
+  reportedFault   String?       @db.Text
+  workPerformed   String        @db.Text
   hourMeter       Decimal?      @db.Decimal(10, 1)
   labourHours     Decimal?      @db.Decimal(6, 2)
-  technicianIds   String[]
-  toolsUsed       String?
+  technicianIds   Json /// string[] of User.id (MySQL has no list columns)
+  toolsUsed       String?       @db.Text
   conditionBefore Int?
   conditionAfter  Int?
   testResult      TestResult?
-  nextAction      String?
+  nextAction      String?       @db.Text
   status          JobStatus     @default(OPEN)
   techSignatureId String?
   approvedById    String?
@@ -506,7 +506,7 @@ model PurchaseRequest {
   quantity    Int
   status      PurchaseRequestStatus @default(OPEN)
   requestedBy String
-  notes       String?
+  notes       String?               @db.Text
   orderedAt   DateTime?
   receivedAt  DateTime?
   createdAt   DateTime              @default(now())
@@ -542,8 +542,8 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id])
   userId    String
   type      String
-  title     String
-  body      String?
+  title     String    @db.Text
+  body      String?   @db.Text
   payload   Json?
   readAt    DateTime?
   createdAt DateTime  @default(now())
@@ -557,7 +557,7 @@ model Alert {
   assetId    String
   source     String
   severity   String
-  message    String
+  message    String    @db.Text
   resolvedAt DateTime?
   createdAt  DateTime  @default(now())
 }
@@ -671,12 +671,12 @@ model Deployment {
   paymentMode     PaymentMode      @default(CASH)
   creditTermDays  Int?
   status          DeploymentStatus @default(ACTIVE)
-  notes           String?
+  notes           String?          @db.Text
   createdById     String
   reviewStatus    ReviewStatus     @default(PENDING_REVIEW)
   reviewedById    String?
   reviewedAt      DateTime?
-  rejectionReason String?
+  rejectionReason String?          @db.Text
   /// A rejected entry may be corrected and resubmitted once (client spec §11.4).
   resubmitted     Boolean          @default(false)
   daysWorked      DaysWorked[]
@@ -699,12 +699,12 @@ model DaysWorked {
   standbyHours       Decimal      @default(0) @db.Decimal(4, 1)
   operatorEmployeeId String
   billable           Boolean      @default(true)
-  productionNotes    String?
+  productionNotes    String?      @db.Text
   createdById        String
   reviewStatus       ReviewStatus @default(PENDING_REVIEW)
   reviewedById       String?
   reviewedAt         DateTime?
-  rejectionReason    String?
+  rejectionReason    String?      @db.Text
   resubmitted        Boolean      @default(false)
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
@@ -726,12 +726,12 @@ model Payment {
   /// Credit deployments: the block of days this payment covers (client spec §6.2). Expiry = paidFrom + daysCovered.
   paidFrom        DateTime?     @db.Date
   daysCovered     Int?
-  notes           String?
+  notes           String?       @db.Text
   createdById     String
   reviewStatus    ReviewStatus  @default(PENDING_REVIEW)
   reviewedById    String?
   reviewedAt      DateTime?
-  rejectionReason String?
+  rejectionReason String?       @db.Text
   resubmitted     Boolean       @default(false)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -767,7 +767,7 @@ model Request {
   number      Int             @unique @default(autoincrement())
   type        RequestType
   priority    RequestPriority
-  details     String
+  details     String          @db.Text
   status      RequestStatus   @default(RECEIVED)
   asset       Asset?          @relation(fields: [assetId], references: [id])
   assetId     String?
@@ -789,8 +789,13 @@ model RequestReply {
   requestId String
   author    User           @relation(fields: [authorId], references: [id])
   authorId  String
-  body      String
+  body      String         @db.Text
   /// Set when the reply also moved the request along (e.g. to IN_PROGRESS).
   status    RequestStatus?
   createdAt DateTime       @default(now())
+}
+
+/// One row per number prefix (e.g. "JobCard:JC-2026-"), locked while the next number is chosen. See src/common/sequence.ts.
+model SequenceLock {
+  key String @id
 }

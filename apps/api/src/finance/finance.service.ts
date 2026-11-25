@@ -71,15 +71,15 @@ export class FinanceService {
   // ── Clients ──
 
   listClients(q: { q?: string }) {
-    return this.prisma.client.findMany({ where: q.q ? { name: { contains: q.q, mode: 'insensitive' } } : {}, orderBy: { name: 'asc' }, take: 200 });
+    return this.prisma.client.findMany({ where: q.q ? { name: { contains: q.q } } : {}, orderBy: { name: 'asc' }, take: 200 });
   }
   /** Finds a client by name ignoring case, or creates it (free text if new; spec §11.3). */
   private async clientByName(tx: Prisma.TransactionClient, name: string) {
-    return (await tx.client.findFirst({ where: { name: { equals: name.trim(), mode: 'insensitive' } } })) ?? tx.client.create({ data: { name: name.trim() } });
+    return (await tx.client.findFirst({ where: { name: { equals: name.trim() } } })) ?? tx.client.create({ data: { name: name.trim() } });
   }
   async createClient(u: AuthUser, b: { name: string; contactName?: string; phone?: string; email?: string }) {
     await this.canEnter(u);
-    if (await this.prisma.client.findFirst({ where: { name: { equals: b.name, mode: 'insensitive' } } })) throw new ConflictException(`${b.name} already exists`);
+    if (await this.prisma.client.findFirst({ where: { name: { equals: b.name } } })) throw new ConflictException(`${b.name} already exists`);
     const c = await this.prisma.client.create({ data: b });
     await this.prisma.auditLog.create({ data: { actorId: u.id, deviceId: u.deviceId, entity: 'Client', entityId: c.id, action: 'CREATE', diff: b } });
     return c;
