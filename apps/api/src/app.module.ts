@@ -25,6 +25,7 @@ import { RolesModule } from './roles/roles.module';
 import { AuditModule } from './audit/audit.controller';
 import { FinanceModule } from './finance/finance.controller';
 import { RequestsModule } from './requests/requests.controller';
+import { CronModule } from './cron/cron.module';
 import { HealthController } from './common/health.controller';
 import { SitesController } from './common/sites.controller';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
@@ -34,8 +35,9 @@ import { RbacGuard } from './auth/rbac.guard';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
-    ScheduleModule.forRoot(),
-    PrismaModule, AuthModule, UsersModule, AssetsModule, DashboardModule, NotificationsModule, DailyReadingsModule, ShiftReportsModule, StorageModule, AttachmentsModule, SyncModule, MaintenanceModule, JobCardsModule, PartsModule, PushModule, ReportsModule, DevicesModule, SettingsModule, RolesModule, AuditModule, FinanceModule, RequestsModule,
+    // CRON_MODE=external: the host's scheduler calls /api/v1/cron/<job> instead of in-process timers (see CronController).
+    ...(process.env.CRON_MODE === 'external' ? [] : [ScheduleModule.forRoot()]),
+    PrismaModule, AuthModule, UsersModule, AssetsModule, DashboardModule, NotificationsModule, DailyReadingsModule, ShiftReportsModule, StorageModule, AttachmentsModule, SyncModule, MaintenanceModule, JobCardsModule, PartsModule, PushModule, ReportsModule, DevicesModule, SettingsModule, RolesModule, AuditModule, FinanceModule, RequestsModule, CronModule,
 
   ],
   controllers: [HealthController, SitesController],

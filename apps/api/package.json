@@ -12,6 +12,7 @@
     "test": "vitest run",
     "prisma": "prisma",
     "db:seed": "node --import tsx prisma/seed.ts",
+    "db:create-admin": "node --import tsx prisma/create-admin.ts",
     "db:demo": "node --import tsx prisma/demo.ts",
     "db:demo-finance": "node --import tsx prisma/demo-finance.ts"
   },
