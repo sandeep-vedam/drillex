@@ -17,9 +17,9 @@
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "db:demo": "pnpm --filter @drillex/api db:demo",
     "db:demo-finance": "pnpm --filter @drillex/api db:demo-finance",
-    "build:api": "sh infra/hostinger-build.sh api",
+    "build:api": "pnpm install --frozen-lockfile --prod=false --filter \"@drillex/api...\" && pnpm --filter @drillex/shared build && pnpm --filter @drillex/api exec prisma generate && pnpm --filter @drillex/api build && pnpm --filter @drillex/api exec prisma migrate deploy",
     "start:api": "node apps/api/dist/src/main.js",
-    "build:web": "sh infra/hostinger-build.sh web",
+    "build:web": "pnpm install --frozen-lockfile --prod=false --filter \"@drillex/web...\" && pnpm --filter @drillex/shared build && pnpm --filter @drillex/web build && cd apps/web && mkdir -p public && rm -rf .next/standalone/apps/web/.next/static .next/standalone/apps/web/public && cp -r .next/static .next/standalone/apps/web/.next/static && cp -r public .next/standalone/apps/web/public",
     "start:web": "HOSTNAME=0.0.0.0 node apps/web/.next/standalone/apps/web/server.js"
   },
   "devDependencies": {

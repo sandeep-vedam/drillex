@@ -8,7 +8,8 @@ import { Prisma } from '@prisma/client';
  *    number and colliding on the unique column. A row lock is used rather than MySQL's GET_LOCK, which is
  *    session-scoped and would outlive the transaction on a pooled connection.
  *  - Reads the highest number with a locking read, so it sees rows committed while this transaction waited for the
- *    lock (a plain read could use an older snapshot).
+ *    lock (a plain read could use an older snapshot). LOCK IN SHARE MODE rather than FOR SHARE: MariaDB (Hostinger's
+ *    managed hosting) does not accept FOR SHARE, and MySQL 8 accepts both.
  *  - Reads the number numerically: sorting the text puts DRL-1000 before DRL-999, which would hand out 1000 again.
  * Table and column are code constants, never user input.
  */
@@ -21,6 +22,6 @@ export async function nextSequence(tx: Prisma.TransactionClient, table: 'JobCard
     SELECT MAX(CAST(SUBSTRING(${col}, ${start}) AS UNSIGNED)) AS n
     FROM ${tbl}
     WHERE ${col} LIKE ${`${prefix}%`} AND SUBSTRING(${col}, ${start}) REGEXP '^[0-9]+$'
-    FOR SHARE`;
+    LOCK IN SHARE MODE`;
   return Number(rows[0]?.n ?? 0) + 1;
 }
