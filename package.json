@@ -16,7 +16,11 @@
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "db:demo": "pnpm --filter @drillex/api db:demo",
-    "db:demo-finance": "pnpm --filter @drillex/api db:demo-finance"
+    "db:demo-finance": "pnpm --filter @drillex/api db:demo-finance",
+    "build:api": "sh infra/hostinger-build.sh api",
+    "start:api": "node apps/api/dist/src/main.js",
+    "build:web": "sh infra/hostinger-build.sh web",
+    "start:web": "HOSTNAME=0.0.0.0 node apps/web/.next/standalone/apps/web/server.js"
   },
   "devDependencies": {
     "turbo": "^2.3.3",
